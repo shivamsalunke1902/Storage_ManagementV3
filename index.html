@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Harvest Hub — Storage Dashboard</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        /* ------------------
+           CSS Variables
+           ------------------ */
+        :root {
+            --bg: #090e1a;
+            --card-bg: rgba(18, 26, 46, 0.4);
+            --accent-green: #38a169;
+            --accent-blue: #4299e1;
+            --muted-text: #a0aec0;
+            --main-text: #e2e8f0;
+            --border-color: rgba(255, 255, 255, 0.08);
+            --danger: #ef4444;
+            --ok: #10b981;
+        }
+
+        /* ------------------
+           General Styles
+           ------------------ */
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Outfit', sans-serif;
+            background: linear-gradient(135deg, #090e1a 0%, #0a111b 100%);
+            color: var(--main-text);
+            line-height: 1.5;
+            min-height: 100vh;
+        }
+
+        h1, h2, h3 { margin: 0; }
+
+        .small {
+            font-size: 13px;
+            color: var(--muted-text);
+            font-weight: 300;
+        }
+
+        .text-accent { color: var(--accent-green); }
+        .text-danger { color: var(--danger); }
+        .text-ok { color: var(--ok); }
+        .text-muted { color: var(--muted-text); }
+        .font-semibold { font-weight: 600; }
+        .font-bold { font-weight: 700; }
+
+        /* ------------------
+           Layout & Structure
+           ------------------ */
+        header {
+            padding: 2.5rem 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .brand {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+        
+        .logo {
+            width: 3.5rem;
+            height: 3.5rem;
+            border-radius: 0.75rem;
+            background: linear-gradient(135deg, var(--accent-green), #48bb78);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 1.5rem;
+            color: #0c1a16;
+            box-shadow: 0 8px 20px rgba(56, 161, 105, 0.4);
+        }
+
+        main {
+            padding: 1.5rem 2rem;
+            display: grid;
+            grid-template-columns: 360px 1fr;
+            gap: 1.5rem;
+            align-items: start;
+        }
+
+        .column-left, .column-right {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        /* ------------------
+           Card & UI Elements
+           ------------------ */
+        .card {
+            background: var(--card-bg);
+            padding: 1.5rem;
+            border-radius: 1rem;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            transition: transform 0.3s ease-in-out;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.6);
+        }
+
+        .metric-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+            margin-top: 1rem;
+        }
+
+        .metric {
+            background: rgba(255, 255, 255, 0.04);
+            padding: 1rem;
+            border-radius: 0.75rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .metric h2 {
+            font-size: 1.8rem;
+            font-weight: 500;
+        }
+
+        input, select {
+            padding: 0.75rem 1rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--border-color);
+            background: rgba(0, 0, 0, 0.1);
+            color: inherit;
+            width: 100%;
+            transition: border-color 0.2s;
+        }
+        
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--accent-green);
+        }
+
+        select {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+        }
+
+        button {
+            padding: 0.75rem 1.25rem;
+            border-radius: 0.625rem;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }
+
+        .btn-primary {
+            background: var(--accent-green);
+            color: #0c1a16;
+            box-shadow: 0 4px 15px rgba(56, 161, 105, 0.2);
+        }
+
+        .btn-secondary {
+            background: transparent;
+            color: var(--accent-green);
+            border: 1px solid rgba(56, 161, 105, 0.2);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(56, 161, 105, 0.4);
+        }
+        
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #f59e0b;
+            box-shadow: 0 0 8px rgba(245, 158, 11, 0.35);
+            transition: background 0.5s ease, box-shadow 0.5s ease;
+        }
+
+        /* ------------------
+           Tables & Alerts
+           ------------------ */
+        .history-table {
+            max-height: 350px;
+            overflow: auto;
+            margin-top: 1.5rem;
+            border-radius: 0.75rem;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        th, td {
+            padding: 1rem;
+            border-bottom: 1px dashed rgba(255, 255, 255, 0.05);
+            text-align: left;
+        }
+        
+        th {
+            color: var(--muted-text);
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+
+        .alert-row {
+            padding: 1rem;
+            border-radius: 0.75rem;
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+            border: 1px solid;
+            transition: all 0.2s ease;
+        }
+
+        .alert-danger {
+            background: rgba(239, 68, 68, 0.1);
+            color: var(--danger);
+            border-color: rgba(239, 68, 68, 0.2);
+        }
+
+        .alert-ok {
+            background: rgba(16, 185, 129, 0.1);
+            color: var(--ok);
+            border-color: rgba(16, 185, 129, 0.2);
+        }
+
+        .icon-small {
+            width: 20px;
+            height: 20px;
+            margin-right: 12px;
+            fill: currentColor;
+        }
+
+        /* ------------------
+           Chart & Footer
+           ------------------ */
+        .chart-container {
+            height: 350px;
+            padding: 1rem;
+        }
+        
+        footer {
+            color: var(--muted-text);
+            font-size: 14px;
+            padding: 2rem;
+            text-align: center;
+        }
+
+        /* ------------------
+           Responsive Design
+           ------------------ */
+        @media (max-width: 980px) {
+            main {
+                grid-template-columns: 1fr;
+                padding: 1rem;
+            }
+            header {
+                padding: 1rem;
+            }
+            .column-left {
+                order: 2;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="brand">
+        <div class="logo">HH</div>
+        <div>
+            <h1>Harvest Hub</h1>
+            <div class="small">Real-time monitoring for agricultural storage</div>
+        </div>
+    </div>
+    <div class="small text-muted font-semibold" id="connStatus">Connecting...</div>
+</header>
+
+<main>
+    <section class="column-left">
+        <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <strong class="font-semibold">Connection Status</strong>
+                    <div class="small text-muted" id="brokerInfo">broker.hivemq.com (WSS)</div>
+                </div>
+                <div style="text-align: right;">
+                    <span id="connDot" class="status-dot"></span>
+                    <div class="small text-muted" id="connText">Connecting...</div>
+                </div>
+            </div>
+
+            <div class="metric-grid">
+                <div class="metric">
+                    <div class="small text-muted">Temperature (°C)</div>
+                    <h2 id="tempVal">—</h2>
+                </div>
+                <div class="metric">
+                    <div class="small text-muted">Humidity (%)</div>
+                    <h2 id="humVal">—</h2>
+                </div>
+                <div class="metric">
+                    <div class="small text-muted">Last Update</div>
+                    <h2 id="lastUpdate">—</h2>
+                </div>
+                <div class="metric">
+                    <div class="small text-muted">Current Crop</div>
+                    <h2 id="currentCrop">—</h2>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <strong class="font-semibold">Preservation Estimator</strong>
+                <div class="small text-muted">Live points: <span id="pointCount">0</span></div>
+            </div>
+
+            <div style="display: flex; gap: 1rem; align-items: center; margin-top: 1.5rem;">
+                <div style="flex: 1;">
+                    <div class="small text-muted">Select Crop</div>
+                    <div style="display: flex; gap: 0.5rem; margin-top: 0.25rem;">
+                        <select id="cropSelect">
+                            <option value="wheat">Wheat</option>
+                            <option value="rice">Rice</option>
+                            <option value="potato">Potato</option>
+                            <option value="onion">Onion</option>
+                            <option value="maize">Maize</option>
+                            <option value="tomato">Tomato</option>
+                        </select>
+                        <button class="btn-secondary" id="refreshBtn">Refresh</button>
+                    </div>
+                </div>
+                <div style="width: 140px; text-align: right;">
+                    <div class="small text-muted">Estimated Shelf Life</div>
+                    <h2 id="preserveDays">— days</h2>
+                </div>
+            </div>
+            
+            <div class="small text-muted" style="margin-top: 1rem;" id="preserveNote">Select a crop to get a prediction.</div>
+            <div style="margin-top: 1.5rem;">
+                <button class="btn-secondary" id="csvBtn" style="width: 100%;">Export History (CSV)</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <strong class="font-semibold">Market Price Tracker</strong>
+            <div class="small text-muted" style="margin-top: 0.5rem;">Track live prices and get short-term predictions.</div>
+
+            <div style="display: flex; gap: 0.75rem; margin-top: 1.5rem;">
+                <input id="marketInput" placeholder="Enter manual price (₹/kg)" />
+                <button class="btn-primary" id="sendPrice">Send</button>
+            </div>
+
+            <div class="metric-grid" style="margin-top: 1.5rem;">
+                <div class="metric">
+                    <div class="small text-muted">Latest Price</div>
+                    <h2 id="latestPrice">—</h2>
+                </div>
+                <div class="metric">
+                    <div class="small text-muted">Predicted Price</div>
+                    <h2 id="predPrice">—</h2>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <strong class="font-semibold">Active Alerts</strong>
+            <div id="alertsArea" style="margin-top: 1rem;">
+                <div class="alert-row alert-ok">
+                    <svg class="icon-small" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12zm13.36-1.814a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clip-rule="evenodd" /></svg>
+                    No immediate alerts.
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="column-right">
+        <div class="card" style="flex: 1;">
+            <div>
+                <strong class="font-semibold">Live Readings</strong>
+                <div class="small text-muted">Real-time temperature & humidity trends</div>
+            </div>
+            <div class="chart-container">
+                <canvas id="trendChart"></canvas>
+            </div>
+            
+            <div class="history-table">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Crop</th>
+                            <th>Temp (°C)</th>
+                            <th>Hum (%)</th>
+                            <th>Price (₹/kg)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <strong class="font-semibold">ESP32 Controls</strong>
+            <div class="small text-muted" style="margin-top: 0.5rem;">Toggle the on-board LED or request its current state.</div>
+            <div style="margin-top: 1.5rem; display: flex; gap: 1rem; align-items: center;">
+                <button class="btn-primary" id="ledToggle">Toggle LED</button>
+                <button class="btn-secondary" id="reqStatus">Request Status</button>
+                <div style="flex: 1; text-align: right;">
+                    <span class="small text-muted">LED State:</span> <strong class="text-ok font-semibold" id="ledState">—</strong>
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+
+<footer>
+    <div>Built with ESP32 &amp; MQTT | A professional portfolio project</div>
+</footer>
+
+<script>
+    /* ------------------------
+       CONFIG
+       ---------------------------*/
+    const BROKER = "broker.hivemq.com";
+    const WSS_PORT = 8884;
+    const MQTT_PATH = "/mqtt";
+    const CLIENT_ID = "web_" + Math.random().toString(16).substr(2, 8);
+    
+    const TOPIC_DHT = "esp32/dht";
+    const TOPIC_MARKET = "esp32/market";
+    const TOPIC_LED = "esp32/led";
+    const TOPIC_BUTTON = "esp32/button";
+
+    const CROP_CONFIG = {
+        wheat: { name: "Wheat", baseDays: 180, tmin: 5, tmax: 25, hmin: 45, hmax: 65 },
+        rice: { name: "Rice", baseDays: 120, tmin: 10, tmax: 30, hmin: 50, hmax: 70 },
+        potato: { name: "Potato", baseDays: 90, tmin: 4, tmax: 15, hmin: 85, hmax: 95 },
+        onion: { name: "Onion", baseDays: 120, tmin: 0, tmax: 25, hmin: 60, hmax: 70 },
+        maize: { name: "Maize", baseDays: 150, tmin: 5, tmax: 30, hmin: 50, hmax: 70 },
+        tomato: { name: "Tomato", baseDays: 20, tmin: 10, tmax: 18, hmin: 85, hmax: 95 }
+    };
+
+    /* ------------------------
+       UI bindings & state
+       ---------------------------*/
+    const connText = document.getElementById("connText");
+    const connDot = document.getElementById("connDot");
+    const connStatus = document.getElementById("connStatus");
+    const brokerInfo = document.getElementById("brokerInfo");
+    const tempVal = document.getElementById("tempVal");
+    const humVal = document.getElementById("humVal");
+    const lastUpdate = document.getElementById("lastUpdate");
+    const currentCrop = document.getElementById("currentCrop");
+    const preserveDays = document.getElementById("preserveDays");
+    const preserveNote = document.getElementById("preserveNote");
+    const cropSelect = document.getElementById("cropSelect");
+    const refreshBtn = document.getElementById("refreshBtn");
+    const csvBtn = document.getElementById("csvBtn");
+    const alertsArea = document.getElementById("alertsArea");
+    const latestPrice = document.getElementById("latestPrice");
+    const predPrice = document.getElementById("predPrice");
+    const marketInput = document.getElementById("marketInput");
+    const sendPrice = document.getElementById("sendPrice");
+    const ledToggle = document.getElementById("ledToggle");
+    const reqStatus = document.getElementById("reqStatus");
+    const ledStateText = document.getElementById("ledState");
+    const historyBody = document.getElementById("historyTableBody");
+    const pointCount = document.getElementById("pointCount");
+
+    /* Chart setup */
+    const ctx = document.getElementById("trendChart").getContext("2d");
+    const chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [
+                { label: 'Temperature (°C)', data: [], tension: 0.4, yAxisID: 'y1', pointRadius: 3, pointHoverRadius: 5, borderColor: 'var(--accent-green)', backgroundColor: 'transparent' },
+                { label: 'Humidity (%)', data: [], tension: 0.4, yAxisID: 'y2', pointRadius: 3, pointHoverRadius: 5, borderColor: 'var(--accent-blue)', backgroundColor: 'transparent' }
+            ]
+        },
+        options: {
+            maintainAspectRatio: false,
+            responsive: true,
+            scales: {
+                y1: { type: 'linear', position: 'left', title: { display: true, text: '°C', color: 'var(--muted-text)' }, grid: { color: 'var(--border-color)', drawBorder: false }, ticks: { color: 'var(--muted-text)' } },
+                y2: { type: 'linear', position: 'right', title: { display: true, text: '%', color: 'var(--muted-text)' }, grid: { drawOnChartArea: false }, ticks: { color: 'var(--muted-text)' } },
+                x: { ticks: { color: 'var(--muted-text)' }, grid: { color: 'var(--border-color)', drawBorder: false } }
+            },
+            plugins: {
+                legend: { labels: { boxWidth: 10, color: 'var(--main-text)', font: { family: 'Outfit', size: 14 } } },
+                tooltip: {
+                    backgroundColor: 'rgba(0,0,0,0.7)',
+                    titleFont: { family: 'Outfit', size: 16 },
+                    bodyFont: { family: 'Outfit', size: 14 },
+                    borderColor: 'var(--border-color)',
+                    borderWidth: 1,
+                    cornerRadius: 8
+                }
+            }
+        }
+    });
+
+    /* History buffer */
+    const MAX_POINTS = 120;
+    let history = []; // {ts, crop, temp, hum, price}
+    let lastPrice = null;
+    let priceSmoothing = null;
+    let ledState = "UNKNOWN";
+
+    /* ------------------------
+       MQTT client (Paho)
+       ---------------------------*/
+    const client = new Paho.MQTT.Client(BROKER, WSS_PORT, MQTT_PATH, CLIENT_ID);
+    client.onConnectionLost = (resp) => {
+        connText.textContent = "Disconnected";
+        connDot.style.background = "#ef4444";
+        connStatus.textContent = "Disconnected";
+    };
+
+    client.onMessageArrived = (msg) => {
+        try {
+            const topic = msg.destinationName;
+            const payload = msg.payloadString;
+            if (topic === TOPIC_DHT) {
+                const d = JSON.parse(payload);
+                handleDHT(d);
+            } else if (topic === TOPIC_MARKET) {
+                const d = JSON.parse(payload);
+                handleMarket(d);
+            } else if (topic === TOPIC_LED) {
+                ledState = payload;
+                ledStateText.textContent = ledState;
+            }
+        } catch (e) { console.warn("Parse error:", e); }
+    };
+
+    function onConnect() {
+        connText.textContent = "Connected";
+        connDot.style.background = 'var(--ok)';
+        connStatus.textContent = `Connected to ${BROKER} (WSS)`;
+        client.subscribe(TOPIC_DHT);
+        client.subscribe(TOPIC_MARKET);
+        client.subscribe(TOPIC_LED);
+        setTimeout(() => { publish(TOPIC_BUTTON, "STATUS"); }, 800);
+    }
+
+    client.connect({ onSuccess: onConnect, useSSL: true, timeout: 5, keepAliveInterval: 30 });
+
+    function publish(topic, payload) {
+        if (client && client.isConnected()) {
+            const msg = new Paho.MQTT.Message(typeof payload === 'string' ? payload : JSON.stringify(payload));
+            msg.destinationName = topic;
+            client.send(msg);
+        } else {
+            console.warn("MQTT not connected");
+        }
+    }
+
+    /* ------------------------
+       Handlers
+       ---------------------------*/
+    function handleDHT(d) {
+        const ts = d.ts ? new Date(d.ts) : new Date();
+        const temp = Number(d.temp);
+        const hum = Number(d.hum);
+        const crop = d.crop || cropSelect.value;
+        const price = d.price !== undefined ? Number(d.price) : null;
+
+        tempVal.textContent = isNaN(temp) ? '—' : temp.toFixed(1);
+        humVal.textContent = isNaN(hum) ? '—' : hum.toFixed(1);
+        lastUpdate.textContent = ts.toLocaleString();
+        currentCrop.textContent = CROP_CONFIG[crop] ? CROP_CONFIG[crop].name : 'Unknown';
+
+        history.push({ ts: ts.toISOString(), crop, temp, hum, price });
+        if (history.length > MAX_POINTS) history.shift();
+
+        syncChart();
+        addHistoryRow({ ts, crop, temp, hum, price });
+        updatePreservationEstimate(crop, temp, hum);
+        checkAlerts(temp, hum, crop);
+
+        if (price !== null) {
+            updatePrice(price);
+        }
+        pointCount.textContent = history.length;
+    }
+
+    function handleMarket(d) {
+        const price = Number(d.price);
+        if (!isNaN(price)) updatePrice(price);
+    }
+
+    function updatePrice(price) {
+        latestPrice.textContent = `₹ ${price.toFixed(2)}`;
+        lastPrice = price;
+        const alpha = 0.25;
+        priceSmoothing = (priceSmoothing === null) ? price : (alpha * price + (1 - alpha) * priceSmoothing);
+        const predicted = priceSmoothing + (priceSmoothing - price) * 0.05;
+        predPrice.textContent = `₹ ${predicted.toFixed(2)}`;
+    }
+
+    function syncChart() {
+        const labels = history.map(h => new Date(h.ts).toLocaleTimeString());
+        chart.data.labels = labels;
+        chart.data.datasets[0].data = history.map(h => h.temp);
+        chart.data.datasets[1].data = history.map(h => h.hum);
+        chart.update();
+    }
+
+    function addHistoryRow({ ts, crop, temp, hum, price }) {
+        const tr = document.createElement("tr");
+        const cropName = CROP_CONFIG[crop] ? CROP_CONFIG[crop].name : 'N/A';
+        tr.innerHTML = `<td>${new Date(ts).toLocaleString()}</td>
+                        <td>${cropName}</td>
+                        <td>${isNaN(temp) ? '—' : temp.toFixed(1)}</td>
+                        <td>${isNaN(hum) ? '—' : hum.toFixed(1)}</td>
+                        <td>${price === null ? '—' : '₹ ' + price.toFixed(2)}</td>`;
+        historyBody.prepend(tr);
+        while (historyBody.children.length > 200) historyBody.removeChild(historyBody.lastChild);
+    }
+
+    function updatePreservationEstimate(cropKey, temp, hum) {
+        const cfg = CROP_CONFIG[cropKey] || CROP_CONFIG.wheat;
+        let days = cfg.baseDays;
+
+        if (isNaN(temp) || isNaN(hum)) {
+            preserveDays.textContent = "— days";
+            preserveNote.textContent = "Waiting for sensor data";
+            return;
+        }
+
+        const tmin = cfg.tmin, tmax = cfg.tmax;
+        if (temp < tmin) { days -= (tmin - temp) * 1.5; }
+        else if (temp > tmax) { days -= (temp - tmax) * 4; }
+
+        const hmin = cfg.hmin, hmax = cfg.hmax;
+        if (hum < hmin) { days -= (hmin - hum) * 0.8; }
+        else if (hum > hmax) { days -= (hum - hmax) * 1.2; }
+
+        if (days < 0) days = 0;
+        preserveDays.textContent = `${Math.round(days)} days`;
+
+        let note = `Base shelf ~${cfg.baseDays}d. `;
+        if (temp > tmax + 3 || hum > hmax + 6 || temp < tmin - 3 || hum < hmin - 6) {
+             note += "Warning: conditions far outside ideal range.";
+        } else if (temp > tmax || temp < tmin || hum > hmax || hum < hmin) {
+            note += "Conditions are outside the ideal range.";
+        } else {
+            note += "Conditions are within the ideal range.";
+        }
+        preserveNote.textContent = note;
+    }
+
+    function checkAlerts(temp, hum, crop) {
+        const cfg = CROP_CONFIG[crop] || CROP_CONFIG.wheat;
+        const alerts = [];
+        if (temp > cfg.tmax + 3) alerts.push(`High temp (${temp.toFixed(1)}°C) — risk of spoilage.`);
+        if (hum > cfg.hmax + 6) alerts.push(`High humidity (${hum.toFixed(1)}%) — risk of mold.`);
+        
+        if (alerts.length === 0) {
+            alertsArea.innerHTML = `<div class="alert-row alert-ok">
+                <svg class="icon-small" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12zm13.36-1.814a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clip-rule="evenodd" /></svg>
+                <span>No immediate alerts.</span>
+            </div>`;
+        } else {
+            alertsArea.innerHTML = alerts.map(a => `<div class="alert-row alert-danger">
+                <svg class="icon-small" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zM12 15a.75.75 0 00-.75.75.75.75 0 001.5 0 .75.75 0 00-.75-.75z" clip-rule="evenodd" /></svg>
+                <span>${a}</span>
+            </div>`).join("");
+        }
+    }
+
+    /* ------------------------
+       UI events
+       ---------------------------*/
+    refreshBtn.addEventListener("click", () => {
+        const cur = cropSelect.value;
+        const last = history[history.length - 1];
+        if (last) updatePreservationEstimate(cur, last.temp, last.hum);
+    });
+
+    cropSelect.addEventListener("change", () => {
+        const cur = cropSelect.value;
+        const last = history[history.length - 1];
+        if (last) updatePreservationEstimate(cur, last.temp, last.hum);
+        currentCrop.textContent = CROP_CONFIG[cur] ? CROP_CONFIG[cur].name : 'Unknown';
+    });
+
+    csvBtn.addEventListener("click", () => {
+        if (history.length === 0) return alert("No data to export");
+        let csv = "time,crop,temp_C,hum_percent,price_Rskg\n";
+        for (const r of history) csv += `${r.ts},${r.crop},${r.temp},${r.hum},${r.price === null ? '' : r.price}\n`;
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `harvesthub_history_${new Date().toISOString()}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    });
+
+    sendPrice.addEventListener("click", () => {
+        const v = parseFloat(marketInput.value);
+        if (isNaN(v)) return alert("Please enter a numeric price.");
+        publish(TOPIC_MARKET, JSON.stringify({ price: v, ts: Date.now(), crop: cropSelect.value }));
+        marketInput.value = "";
+    });
+
+    ledToggle.addEventListener("click", () => {
+        publish(TOPIC_BUTTON, "TOGGLE");
+    });
+
+    reqStatus.addEventListener("click", () => {
+        publish(TOPIC_BUTTON, "STATUS");
+    });
+    
+    window.addEventListener("beforeunload", () => {
+        try { if (client && client.isConnected()) client.disconnect(); } catch (e) { }
+    });
+</script>
+</body>
+</html>
